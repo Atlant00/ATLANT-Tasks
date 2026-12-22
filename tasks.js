@@ -37,12 +37,46 @@ function controlIcon(kind){
   const paths={add:'M4 10H16M10 4V16',left:'M13 4L7 10L13 16',right:'M7 4L13 10L7 16'};
   return `<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="${kind==='add'?2.6:1.25}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[kind]}"/></svg>`;
 }
-const paths=['M4 5h16M4 12h16M4 19h10M17 18l2 2 4-5','M4 6l2 2 3-4M12 6h9M4 13l2 2 3-4M12 13h9M4 20h5M12 20h9','M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M3 10h18M8 3v4M16 3v4M8 15h2M14 15h2','M4 20V10h3v10zM11 20V4h3v16zM18 20v-7h3v7z','M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0M5 19q7-10 14 0'];
-const icon=i=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[i]+'"/></svg>';
+const paths=["M3 10Q3 9 4 8L10 3Q12 1.5 14 3L20 8Q21 9 21 10V19Q21 21 19 21H15V15Q15 14 14 14H10Q9 14 9 15V21H5Q3 21 3 19Z","M3 5.5 5 7.5 8.5 3.5M12 5.5H21M3 12 5 14 8.5 10M12 12H21M3 18.5 5 20.5 8.5 16.5M12 18.5H21","M6 4.5H18Q21.5 4.5 21.5 8V18Q21.5 21.5 18 21.5H6Q2.5 21.5 2.5 18V8Q2.5 4.5 6 4.5ZM7.5 2V7M16.5 2V7M3 10H21","M3 19V13a2 2 0 0 1 4 0v6a2 2 0 0 1-4 0ZM10 19V5a2 2 0 0 1 4 0v14a2 2 0 0 1-4 0ZM17 19V9a2 2 0 0 1 4 0v10a2 2 0 0 1-4 0Z"];
+const icon=i=>i===4?'<span class="profile-icon" aria-hidden="true">◉</span>':'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[i]+'"/></svg>';
 const btn=(a,s,c='',label='')=>'<button type="button" class="'+c+'" data-act="'+esc(a)+'" aria-label="'+esc(label||s.replace(/<[^>]+>/g,''))+'">'+s+'</button>';
 const ctl=(a,k,l)=>btn(a,controlIcon(k),'atlant-control',l);
 const labels=['День','Задачи','Календарь','Статистика','Профиль'];
-tabs.innerHTML=labels.map((l,i)=>btn('tab:'+i,icon(i)+'<span>'+l+'</span>')).join('');
+const calendarIcon='<svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="17" rx="4"/><path d="M7.5 2V7M16.5 2V7M3 10H21"/><text id="tab-calendar-day" x="12" y="19" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui,sans-serif" font-size="9.5" font-weight="750"> </text></svg>';
+tabs.innerHTML=labels.map((l,i)=>btn('tab:'+i,(i===2?calendarIcon:icon(i))+l,'',l)).join('');
+function updateCalendarIcon(){
+ $('tab-calendar-day').textContent=String(new Date().getDate())
+}
+function watchCalendar(){
+ updateCalendarIcon();
+ const next=new Date();next.setHours(24,0,0,50);
+ setTimeout(watchCalendar,next.getTime()-Date.now())
+}
+watchCalendar();
+{
+ const bar=tabs;
+ let start=null,suppressClickUntil=0;
+ bar.addEventListener('pointerdown', e => {
+    if (!modal.open && e.isPrimary && e.pointerType === 'touch') start = {id:e.pointerId,x:e.clientX,y:e.clientY};
+  });
+  bar.addEventListener('pointercancel', () => {start = null});
+  bar.addEventListener('pointerup', e => {
+    if (start?.id !== e.pointerId) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 38 || Math.abs(dx) < Math.abs(dy)*1.6) return;
+    suppressClickUntil = performance.now() + 350;
+    const tabs = [...bar.querySelectorAll('[data-act]')];
+    const index = tabs.findIndex(b => b.classList.contains('active'));
+    tabs[index - Math.sign(dx)]?.click();
+  });
+  bar.addEventListener('click', e => {
+    if (e.isTrusted && e.detail && performance.now() < suppressClickUntil) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },true);
+}
 const head=s=>'<div class="row section-head"><h1 class="'+(tab===0&&weekend(day)&&day!==today()?'weekend':'')+'">'+s+'</h1>'+ctl('new','add','Добавить задачу')+'</div>'+pageTip();
 const arrows=s=>'<div class="row">'+ctl('prev','left','Назад')+'<h2>'+s+'</h2>'+ctl('next','right','Вперёд')+'</div>';
 const taskTips=[
@@ -286,7 +320,7 @@ document.addEventListener('click',async e=>{
  else l.parts=l.parts.includes(+i)?l.parts.filter(j=>j!==+i):[...l.parts,+i];
  return save(id,t)
  }
- if(a==='tab'){tab=+id;scrollTo(0,0)}
+ if(a==='tab'){tab=+id;if(tab===2)day=today();scrollTo(0,0)}
  if(a==='day'){day=id;tab=0;scrollTo(0,0)}
  if(a==='prev'||a==='next'){
  const n=a==='prev'?-1:1;
@@ -376,6 +410,6 @@ function connect(){
 }
 render();connect();
 window.addEventListener('online',()=>db?sync():connect());
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!modal.open&&tab!==1)render();sync()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){updateCalendarIcon();if(!modal.open&&tab!==1)render();sync()}});
 setInterval(()=>{if(!document.hidden&&user)sync()},60000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('Офлайн-режим недоступен'));
