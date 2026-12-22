@@ -93,7 +93,7 @@ function render(){
  tabs.style.setProperty('--tab',tab);[...tabs.children].forEach((b,i)=>b.classList.toggle('active',tab===i));
  let first=week(day),month=day.slice(0,8)+'01',a=list(day),[n,m,v]=count(day),html='';
  if(tab===0){
- html=head(day===today()?'Сегодня':fmt(day))+'<div class="week">'+range(7).map(i=>cell(shift(first,i))).join('')+'</div>'+arrows('<span class="'+(weekend(day)?'weekend':'')+'">'+cap(fmt(day,{weekday:'long'}))+'</span>')+
+ html=head(day===today()?'Сегодня':fmt(day))+'<div class="week" id="dayWeek" role="group" aria-label="Неделя. Смахните влево или вправо, чтобы сменить неделю">'+range(7).map(i=>cell(shift(first,i))).join('')+'</div>'+arrows('<span class="'+(weekend(day)?'weekend':'')+'">'+cap(fmt(day,{weekday:'long'}))+'</span>')+
  '<section><div class="row"><b>Выполнено '+n+' из '+m+'</b><span>'+duration(v)+'</span></div>'+meter(n,m)+'</section>'+cards(localStorage.tasksHide==='1'&&m&&m===n?[]:a.filter(([,r])=>localStorage.tasksHide!=='1'||!completed(r.item,day)));
  if(m&&m===n&&localStorage.tasksHide==='1')html=html.split('<section class="empty">')[0]+'<section>Все задачи выполнены</section>'
  }
@@ -121,6 +121,24 @@ function sheet(title,fields,submit,handler){
  handle.ontouchstart=e=>y=e.touches[0].clientY;
  handle.ontouchend=e=>{if(e.changedTouches[0].clientY-y>55)modal.close()}
 }
+let weekTouch=null;
+document.addEventListener('touchstart',e=>{
+ weekTouch=null;
+ if(tab!==0||modal.open||e.touches.length!==1||!e.target.closest('#dayWeek'))return;
+ const t=e.touches[0];
+ weekTouch={x:t.clientX,y:t.clientY,id:t.identifier,day}
+},{passive:true});
+document.addEventListener('touchcancel',()=>{weekTouch=null},{passive:true});
+document.addEventListener('touchend',e=>{
+ const start=weekTouch;weekTouch=null;
+ if(!start||day!==start.day||tab!==0||modal.open||e.touches.length)return;
+ const t=e.changedTouches[0];if(!t||t.identifier!==start.id)return;
+ const dx=t.clientX-start.x,dy=t.clientY-start.y;
+ if(Math.abs(dx)<42||Math.abs(dx)<1.6*Math.abs(dy))return;
+ if(e.cancelable)e.preventDefault();
+ day=shift(day,dx<0?7:-7);render();
+ $('dayWeek')?.classList.add(dx<0?'forward':'backward')
+},{passive:false});
 modal.onclose=()=>{document.documentElement.classList.remove('finance-open');modal.innerHTML=''};
 modal.onclick=e=>{if(e.target===modal)modal.close()};
 function viewport(){

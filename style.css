@@ -339,3 +339,10 @@ body.light .week .weekend.on,body.light .week .weekend.on small{color:#ff666d}
 #modal .sheet-fields .atl-tip{margin:0 0 2px}
 #modal .sheet-fields input:focus,#modal .sheet-fields select:focus,#modal .sheet-fields textarea:focus{border-color:var(--muted);outline:none}
 #modal .sheet-fields .remove-photo{display:flex;align-items:center}
+
+#dayWeek{touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none}
+@media(prefers-reduced-motion:no-preference){
+ #dayWeek.forward{animation:weekEnter .2s ease-out}
+ #dayWeek.backward{animation:weekEnter .2s ease-out;--week-offset:-24px}
+}
+@keyframes weekEnter{from{transform:translateX(var(--week-offset,24px));opacity:.4}}
