@@ -5,7 +5,7 @@ const pad=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+pad(d.getMonth
 const today=()=>iso(new Date()),date=d=>new Date(d+'T12:00:00'),shift=(d,n)=>{let a=date(d);a.setDate(a.getDate()+n);return iso(a)};
 const fmt=(d,o={day:'numeric',month:'long'})=>date(d).toLocaleDateString('ru-RU',o),cap=s=>s[0].toUpperCase()+s.slice(1);
 const week=d=>shift(d,-((date(d).getDay()+6)%7)),range=n=>Array.from({length:n},(_,i)=>i);
-const priorities=['Обычный','Высокий','Низкий'], repeats=['Без повтора','Каждый день','По будням','Каждую неделю','Каждый месяц'];
+const repeats=['Без повтора','Каждый день','По будням','Каждую неделю','Каждый месяц'];
 let day=today(),tab=0,user=null,db=null,status='',timer;
 const key=()=> 'atlant.tasks.v1.'+(user?.id||'guest');
 const read=()=>JSON.parse(localStorage.getItem(key())||'{}');
@@ -13,12 +13,13 @@ let rows=read();
 function toast(t){$('toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3200)}
 function persist(){try{localStorage.setItem(key(),JSON.stringify(rows));return true}catch{alert('Не удалось сохранить задачи на устройстве. Проверьте свободное место.');return false}}
 function save(id,item){
+ if(id===profileId)item={...item,deleted:true};
  const old=rows[id];rows[id]={item,revision:old?.revision||0,dirty:true};
  if(!persist()){if(old)rows[id]=old;else delete rows[id];return false}
  render();sync();return true
 }
 function occurs(t,d){
- if(t.deleted||t.date>d)return false;
+ if(t.kind||t.deleted||t.date>d)return false;
  switch(+t.repeat){
  case 1:return true;
  case 2:return ![0,6].includes(date(d).getDay());
@@ -27,7 +28,7 @@ function occurs(t,d){
  default:return t.date===d
  }
 }
-function list(d){return Object.entries(rows).filter(([,r])=>occurs(r.item,d)).sort(([,a],[,b])=>(a.item.time||'99').localeCompare(b.item.time||'99')||[1,0,2][a.item.priority]-[1,0,2][b.item.priority])}
+function list(d){return Object.entries(rows).filter(([,r])=>occurs(r.item,d)).sort(([,a],[,b])=>(a.item.time||'99').localeCompare(b.item.time||'99'))}
 const completed=(t,d)=>!!t.log[d]?.done;
 function count(d){let a=list(d);return [a.filter(([,r])=>completed(r.item,d)).length,a.length,a.reduce((n,[,r])=>n+Number(r.item.minutes),0)]}
 function duration(n){return n>=60?Math.floor(n/60)+' ч'+(n%60?' '+n%60+' мин':''):n+' мин'}
@@ -42,18 +43,46 @@ const btn=(a,s,c='',label='')=>'<button type="button" class="'+c+'" data-act="'+
 const ctl=(a,k,l)=>btn(a,controlIcon(k),'atlant-control',l);
 const labels=['День','Задачи','Календарь','Статистика','Профиль'];
 tabs.innerHTML=labels.map((l,i)=>btn('tab:'+i,icon(i)+'<span>'+l+'</span>')).join('');
-const head=s=>'<div class="row"><h1>'+s+'</h1>'+ctl('new','add','Добавить задачу')+'</div>';
+const head=s=>'<div class="row section-head"><h1 class="'+(tab===0&&weekend(day)&&day!==today()?'weekend':'')+'">'+s+'</h1>'+ctl('new','add','Добавить задачу')+'</div>'+pageTip();
 const arrows=s=>'<div class="row">'+ctl('prev','left','Назад')+'<h2>'+s+'</h2>'+ctl('next','right','Вперёд')+'</div>';
-function cell(d){let n=list(d).length;return btn('day:'+d,(tab===0?'<small>'+fmt(d,{weekday:'short'})+'</small>':'')+Number(d.slice(-2)),[d===day?'on':'',d===today()?'current':'',n?'dot':''].join(' '),fmt(d)+', задач '+n)}
+const taskTips=[
+  "Большие цели начинаются с маленьких задач.",
+  "Время — твой самый ценный ресурс.",
+  "Каждый день — новая возможность.",
+  "Порядок в задачах — порядок в голове.",
+  "Твоё будущее зависит от сегодняшних действий.",
+  "Не обязательно успеть всё. Важно успеть главное.",
+  "Сначала действие, потом результат.",
+  "Управляй временем, а не позволяй ему управлять тобой.",
+  "Не жди подходящего момента. Создавай его.",
+  "План без действий остаётся просто планом.",
+  "Твои приоритеты определяют твой день.",
+  "Меньше хаоса. Больше результата."
+];
+let shownPage=-1,pagePhrase='';
+function chooseTip(group){
+ const key='atlant.tasks.tip.'+group
+ let previous
+ try{previous=localStorage.getItem(key)}catch{}
+ const pool=taskTips.filter(t=>t!==previous&&t!==pagePhrase)
+ const phrase=pool[Math.floor(Math.random()*pool.length)]
+ try{localStorage.setItem(key,phrase)}catch{}
+ return phrase
+}
+function pageTip(){
+ if(shownPage!==tab){pagePhrase=chooseTip('page'+tab);shownPage=tab}
+ return '<div class="atl-tip">'+esc(pagePhrase)+'</div>'
+}
+const weekend=d=>[0,6].includes(date(d).getDay());
+function cell(d){let n=list(d).length;return btn('day:'+d,(tab===0?'<small>'+fmt(d,{weekday:'short'})+'</small>':'')+Number(d.slice(-2)),[d===day?'on':'',d===today()?'current':'',n?'dot':'',weekend(d)?'weekend':''].join(' '),fmt(d)+', задач '+n)}
 function cards(a,all=false){
  return a.map(([id,{item:t}])=>{
  let d=all?t.date:day,l=t.log[d]||{},done=l.done;
- let meta=[all?fmt(d,{day:'numeric',month:'short',year:'numeric'}):'',duration(t.minutes),+t.repeat?'↻ '+repeats[t.repeat]:'',+t.priority?priorities[t.priority]:''].filter(Boolean).join(' · ');
- let late=t.deadline&&t.deadline<today()&&!done;
- return '<div class="slot '+(done?'done':'')+'" style="--tone:'+['var(--fg)','#ff727c','#87baff'][t.priority]+'"><time>'+(t.time||'—')+'<small>'+end(t)+'</small></time>'+
+ let meta=[all?fmt(d,{day:'numeric',month:'short',year:'numeric'}):'',duration(t.minutes),+t.repeat?'↻ '+repeats[t.repeat]:''].filter(Boolean).join(' · ');
+ return '<div class="slot '+(done?'done':'')+'" style="--tone:var(--fg)"><time>'+(t.time||'—')+'<small>'+end(t)+'</small></time>'+
  btn(all?'day:'+d:'check:'+id,'<i>'+(all?'›':done?'✓':'')+'</i>','tick',all?'Открыть дату':'Изменить статус')+
  '<div class="task">'+btn('edit:'+id,'<strong>'+esc(t.title)+'</strong>')+
- '<div class="meta">'+meta+'</div>'+(t.deadline?'<div class="meta '+(late?'danger':'')+'">Срок до '+fmt(t.deadline)+'</div>':'')+
+ '<div class="meta">'+meta+'</div>'+
  (all?'':t.sub.map((s,i)=>btn('sub:'+id+':'+i,(l.parts?.includes(i)?'☑　':'☐　')+esc(s),'sub')).join(''))+'</div></div>'
  }).join('')||'<section class="empty">'+icon(2)+'<h2>'+(all?'Задач пока нет':'День свободен')+'</h2><p>Добавьте задачу и выделите на неё время.</p>'+btn('new','Добавить задачу','primary')+'</section>'
 }
@@ -64,26 +93,26 @@ function render(){
  tabs.style.setProperty('--tab',tab);[...tabs.children].forEach((b,i)=>b.classList.toggle('active',tab===i));
  let first=week(day),month=day.slice(0,8)+'01',a=list(day),[n,m,v]=count(day),html='';
  if(tab===0){
- html=head(day===today()?'Сегодня':fmt(day))+'<div class="week">'+range(7).map(i=>cell(shift(first,i))).join('')+'</div>'+arrows(cap(fmt(day,{weekday:'long'})))+
+ html=head(day===today()?'Сегодня':fmt(day))+'<div class="week">'+range(7).map(i=>cell(shift(first,i))).join('')+'</div>'+arrows('<span class="'+(weekend(day)?'weekend':'')+'">'+cap(fmt(day,{weekday:'long'}))+'</span>')+
  '<section><div class="row"><b>Выполнено '+n+' из '+m+'</b><span>'+duration(v)+'</span></div>'+meter(n,m)+'</section>'+cards(localStorage.tasksHide==='1'&&m&&m===n?[]:a.filter(([,r])=>localStorage.tasksHide!=='1'||!completed(r.item,day)));
  if(m&&m===n&&localStorage.tasksHide==='1')html=html.split('<section class="empty">')[0]+'<section>Все задачи выполнены</section>'
  }
  if(tab===1)html=head('Все задачи')+'<p class="meta">Повторяющиеся задачи показаны по дате начала</p><input id="search" type="search" placeholder="Поиск задач"><div id="results"></div>';
  if(tab===2){
  let start=week(month);
- html=head('Календарь')+'<section>'+arrows(cap(fmt(day,{month:'long',year:'numeric'})))+'<div class="week">'+'Пн Вт Ср Чт Пт Сб Вс'.split(' ').map(s=>'<center>'+s+'</center>').join('')+range(42).map(i=>{let d=shift(start,i);return d.slice(0,7)===day.slice(0,7)?cell(d):'<span></span>'}).join('')+'</div></section><h2>'+fmt(day)+'</h2><br>'+cards(a)
+ html=head('Календарь')+'<section>'+arrows(cap(fmt(day,{month:'long',year:'numeric'})))+'<div class="week">'+'Пн Вт Ср Чт Пт Сб Вс'.split(' ').map((s,i)=>'<center class="'+(i>4?'weekend':'')+'">'+s+'</center>').join('')+range(42).map(i=>{let d=shift(start,i);return d.slice(0,7)===day.slice(0,7)?cell(d):'<span></span>'}).join('')+'</div></section><h2 class="'+(weekend(day)?'weekend':'')+'">'+fmt(day)+'</h2><br>'+cards(a)
  }
  if(tab===3){
  let ds=range(7).map(i=>shift(first,i)),tot=ds.map(count).reduce((a,b)=>a.map((x,i)=>x+b[i]),[0,0,0]);
- html='<h1>Статистика</h1><section>'+arrows(fmt(first)+' – '+fmt(ds[6]))+'<div class="metric">'+(tot[1]?Math.round(100*tot[0]/tot[1]):0)+'%</div>Выполнено '+tot[0]+' из '+tot[1]+meter(...tot)+'<p>Запланировано на неделю · '+duration(tot[2])+'</p></section><section>'+ds.map(d=>{let [x,y]=count(d);return btn('day:'+d,cap(fmt(d,{weekday:'short',day:'numeric',month:'short'}))+'<b>'+x+' / '+y+'</b>','row')+meter(x,y)}).join('')+'</section>'
+ html='<div class="row section-head"><h1>Статистика</h1></div>'+pageTip()+'<section>'+arrows(fmt(first)+' – '+fmt(ds[6]))+'<div class="metric">'+(tot[1]?Math.round(100*tot[0]/tot[1]):0)+'%</div>Выполнено '+tot[0]+' из '+tot[1]+meter(...tot)+'<p>Запланировано на неделю · '+duration(tot[2])+'</p></section><section>'+ds.map(d=>{let [x,y]=count(d);return btn('day:'+d,cap(fmt(d,{weekday:'short',day:'numeric',month:'short'}))+'<b>'+x+' / '+y+'</b>','row')+meter(x,y)}).join('')+'</section>'
  }
  if(tab===4)html=profile();
  view.innerHTML=html;
- if(tab===1){const search=$('search');search.oninput=()=>{$('results').innerHTML=cards(Object.entries(rows).filter(([,r])=>!r.item.deleted&&r.item.title.toLowerCase().includes(search.value.trim().toLowerCase())).sort(([,a],[,b])=>(a.item.date+a.item.time).localeCompare(b.item.date+b.item.time)),true)};search.oninput()}
+ if(tab===1){const search=$('search');search.oninput=()=>{$('results').innerHTML=cards(Object.entries(rows).filter(([,r])=>!r.item.kind&&!r.item.deleted&&r.item.title.toLowerCase().includes(search.value.trim().toLowerCase())).sort(([,a],[,b])=>(a.item.date+a.item.time).localeCompare(b.item.date+b.item.time)),true)};search.oninput()}
 }
 
 function sheet(title,fields,submit,handler){
- modal.innerHTML='<div class="sheet"><div class="sheet-header"><h2 id="sheetTitle">'+title+'</h2></div><form><div class="sheet-fields">'+fields+'<div role="alert" class="danger" id="err"></div></div><div class="actions">'+btn('close','Отмена','secondary')+'<button class="primary">'+submit+'</button></div></form></div>';
+ modal.innerHTML='<div class="sheet"><div class="sheet-header"><h2 id="sheetTitle">'+title+'</h2></div><form><div class="sheet-fields"><div class="atl-tip">'+esc(chooseTip('form.'+title))+'</div>'+fields+'<div role="alert" class="danger" id="err"></div></div><div class="actions">'+btn('close','Отмена','secondary')+'<button class="primary">'+submit+'</button></div></form></div>';
  const form=modal.querySelector('form');
  form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('.primary');button.disabled=true;
  try{await handler(Object.fromEntries(new FormData(form)),e)}catch(err){if($('err'))$('err').textContent=err.message}finally{button.disabled=false}};
@@ -105,33 +134,116 @@ window.visualViewport?.addEventListener('scroll',viewport);
 const field=(l,k,v,type='text',extra='',wide=false)=>'<label class="'+(wide?'wide':'')+'">'+l+'<input name="'+k+'" type="'+type+'" value="'+esc(v)+'" '+extra+'></label>';
 const select=(l,k,a,v)=>'<label>'+l+'<select name="'+k+'">'+a.map((s,i)=>'<option value="'+i+'" '+(i==v?'selected':'')+'>'+s+'</option>').join('')+'</select></label>';
 function edit(id){
- const old=rows[id],t=old?.item||{date:day,sub:[],log:{},repeat:0,priority:0};
+ const old=rows[id],t=old?.item||{date:day,sub:[],log:{},repeat:0};
  sheet(id?(+t.repeat?'Изменить всю серию':'Изменить задачу'):'Новая задача',
  field('Название','title',t.title,'text','required maxlength="160" placeholder="Что запланировать?"',true)+
- field('Дата','date',t.date,'date','required min="1900-01-01" max="9999-12-31"')+field('Начало','time',t.time,'time')+
+ field('Дата','date',t.date,'date','required min="1900-01-01" max="9999-12-31"')+
  field('Длительность, мин','minutes',t.minutes,'text','required inputmode="numeric" pattern="[0-9]{1,4}" placeholder="Минуты"')+
- field('Дедлайн','deadline',t.deadline,'date')+
- select('Приоритет','priority',priorities,t.priority)+select('Повтор','repeat',repeats,t.repeat)+
+ field('Начало','time',t.time,'time')+
+ select('Повтор','repeat',repeats,t.repeat)+
  '<label class="wide">Подзадачи<textarea name="sub" maxlength="4000" placeholder="Каждая с новой строки">'+esc(t.sub.join('\n'))+'</textarea></label>'+
  (id?btn('delete:'+id,+t.repeat?'Удалить серию':'Удалить задачу','danger'):''),
  'Сохранить',v=>{
  if(id&&rows[id]!==old&&JSON.stringify(rows[id]?.item)!==JSON.stringify(t))throw Error('Задача изменилась. Откройте её заново.');
  v.title=v.title.trim();if(!v.title)throw Error('Введите название');
  v.minutes=Number(v.minutes);if(v.minutes<1||v.minutes>1440)throw Error('Укажите от 1 до 1440 минут');
- if(v.deadline&&v.deadline<v.date)throw Error('Дедлайн раньше даты начала');
  if(+v.repeat===2&&[0,6].includes(date(v.date).getDay()))throw Error('Выберите будний день для начала');
  v.sub=v.sub.split('\n').map(s=>s.trim()).filter(Boolean);
  v.log=JSON.parse(JSON.stringify(t.log));
  for(const state of Object.values(v.log))state.parts=(state.parts||[]).map(i=>v.sub.indexOf(t.sub[i])).filter(i=>i>=0);
  if(!+t.repeat&&!+v.repeat&&t.date!==v.date&&v.log[t.date]){v.log[v.date]=v.log[t.date];delete v.log[t.date]}
- if(save(id||crypto.randomUUID(),v)){modal.close();if(!id||v.date!==t.date){day=v.date;tab=0;render()}}
+ if(save(id||crypto.randomUUID(),{...t,...v})){modal.close();if(!id||v.date!==t.date){day=v.date;tab=0;render()}}
  })
 }
+function streakLabel(records,day=today()){
+ const days=new Set(records.map(t=>t.date))
+ const cursor=new Date(day+'T12:00:00Z')
+ const back=()=>{cursor.setUTCDate(cursor.getUTCDate()-1);return cursor.toISOString().slice(0,10)}
+ if(!days.has(day))day=back()
+ let count=0
+ while(days.has(day)){count++;day=back()}
+ const n=count%10,teen=count%100
+ return count+' '+(teen>=11&&teen<=14?'дней':n===1?'день':n>=2&&n<=4?'дня':'дней')
+}
+function preferences(){
+ const D={light:localStorage.tasksTheme==='light'};
+ const option=(id,label,active)=>'<button type="button" data-act="theme:'+id+'" aria-pressed="'+active+'" class="'+(active?'active':'')+'">'+label+'</button>'
+ return `<section class="preferences">
+ <div class="card-title">Приложение</div>
+ <div class="row"><span>Тема</span><div class="segmented" role="group" aria-label="Тема">${option('dark','Dark',!D.light)}${option('light','White',!!D.light)}</div></div>
+ <div class="card-title">Резервная копия</div>
+ <div class="backup-actions">${btn('export','Экспорт данных','primary')}${btn('restore','Импорт данных','secondary')}</div>
+ </section><section class="preferences">
+ <div class="card-title">Разработчик</div>
+ <div class="tiny">Atlant · ATLANT TASKS 1.0</div>
+ <div class="tiny">Telegram: <a href="https://t.me/aatlant" target="_blank" rel="noopener noreferrer">@aatlant</a></div>
+ </section>`
+}
+
+const profileId='00000000-0000-4000-8000-000000000001';
+const identity=()=>rows[profileId]?.item||{kind:'profile',name:'',avatar:''};
+const validPhoto=s=>typeof s==='string'&&/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(s)&&s.length<250000;
 function profile(){
- return '<h1>Профиль</h1><section><h2>ATLANT Core</h2><p>'+esc(user?.email||'Гостевой режим')+'</p>'+
- (user?'<p id="status">'+esc(status)+'</p>'+btn('sync','Синхронизировать','row')+btn('import','Добавить задачи гостя','row')+btn('logout','Выйти','row danger'):
- '<p class="meta">Задачи хранятся на этом устройстве. После входа их можно перенести в аккаунт.</p>'+btn('login','Войти','primary')+btn('register','Создать аккаунт','row'))+
- '</section><section>'+btn('theme','Тема <b>'+(localStorage.tasksTheme==='light'?'Светлая':'Тёмная')+'</b>','row')+btn('hide','Скрывать выполненные <b>'+(localStorage.tasksHide==='1'?'Да':'Нет')+'</b>','row')+'</section><small>ATLANT Tasks 1.0</small>'
+ const p=identity(),done=[];
+ for(const {item:t} of Object.values(rows)){
+ if(t.deleted||t.kind==='profile')continue;
+ for(const [d,state] of Object.entries(t.log))if(state.done&&occurs(t,d))done.push({date:d})
+ }
+ const metric=(name,value,c)=>'<div><div class="tiny">'+name+'</div><strong style="color:var(--'+c+')">'+value+'</strong></div>';
+ const card='<section><div class="row"><div class="profile-avatar">'+(validPhoto(p.avatar)?'<img alt="" src="'+p.avatar+'">':'◉')+'</div><div class="identity"><div class="metric">'+esc(p.name||'Профиль')+'</div><div class="tiny">ATLANT TASKS</div></div>'+btn('photo','Фото','pill')+'</div>'+
+ '<div class="profile-grid">'+metric('Серия',streakLabel(done),'z')+metric('Задач выполнено',done.length,'blue')+'</div>'+btn('profile','Редактировать профиль','secondary')+'</section>';
+ const cloud='<section class="atl-account"><div class="atl-kicker"><span class="atl-dot" data-state="'+syncState()+'"></span>Аккаунт ATLANT</div><div class="atl-email">'+esc(user?.email||'ATLANT Core')+'</div><div id="status" data-status role="status">'+esc(user?status:'Гостевой режим · Данные на устройстве')+'</div><div class="atl-row">'+
+ (user?btn('sync','Синхронизировать','primary')+btn('logout','Выйти','secondary'):btn('login','Войти по почте','primary')+btn('register','Создать аккаунт','secondary'))+'</div>'+
+ (user&&Object.values(JSON.parse(localStorage.getItem('atlant.tasks.v1.guest')||'{}')).some(r=>!r.item.deleted&&!r.item.kind)?btn('import','Добавить задачи гостя','row'):'')+'</section>';
+ const settings='<section><div class="card-title">Планировщик</div>'+btn('hide','Скрывать выполненные <b>'+(localStorage.tasksHide==='1'?'Да':'Нет')+'</b>','row item')+'</section>';
+ return '<div class="eyebrow">Личный кабинет</div><div class="row section-head"><h1>Профиль</h1></div>'+pageTip()+card+cloud+settings+preferences()
+}
+function syncState(){return !user?'guest':status.startsWith('Синхронизировано')?'ok':'waiting'}
+function editProfile(){
+ const p=identity();
+ sheet('Редактировать профиль',field('Имя','name',p.name,'text','required maxlength="48"',true)+(p.avatar?'<label class="remove-photo wide"><input name="remove" type="checkbox">Убрать фото</label>':''),'Сохранить',v=>{
+ if(!v.name.trim())throw Error('Введите имя');
+ if(save(profileId,{kind:'profile',name:v.name.trim(),avatar:v.remove?'':p.avatar}))modal.close()
+ })
+}
+function pick(accept,use){
+ const input=document.createElement('input'),owner=key();input.type='file';input.accept=accept;
+ input.onchange=async()=>{const file=input.files[0];if(!file)return;
+ try{await use(file,owner)}catch{toast('Не удалось прочитать файл. Проверьте формат.')}}
+ input.click()
+}
+async function photo(file,owner){
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{
+ img.src=url;await img.decode();
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+ const size=Math.min(img.naturalWidth,img.naturalHeight);
+ canvas.getContext('2d').drawImage(img,(img.naturalWidth-size)/2,(img.naturalHeight-size)/2,size,size,0,0,256,256);
+ if(key()===owner)save(profileId,{...identity(),avatar:canvas.toDataURL('image/jpeg',.84)})
+ }finally{URL.revokeObjectURL(url)}
+}
+function exportTasks(){
+ const tasks=Object.entries(rows).filter(([id,r])=>id!==profileId&&!r.item.deleted).map(([id,r])=>({id,item:r.item}));
+ const data={app:'ATLANT Tasks',version:1,profile:identity(),tasks,light:localStorage.tasksTheme==='light',hide:localStorage.tasksHide==='1'};
+ const link=document.createElement('a');link.download='ATLANT-Tasks-'+today()+'.json';
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+function validDate(d){return typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&iso(date(d))===d}
+async function restore(file,owner){
+ if(file.size>8*1024*1024)throw Error();
+ const data=JSON.parse(await file.text()),p=data.profile;
+ if(data.app!=='ATLANT Tasks'||data.version!==1||!Array.isArray(data.tasks)||typeof p?.name!=='string'||p.name.length>48||(p.avatar&&!validPhoto(p.avatar)))throw Error();
+ const ids=new Set();
+ for(const {id,item:t} of data.tasks){
+ if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)||id===profileId||ids.has(id)||t.kind||t.deleted||typeof t.title!=='string'||!validDate(t.date)||typeof t.time!=='string'||(t.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time))||!Number.isInteger(t.minutes)||t.minutes<1||t.minutes>1440||!['0','1','2','3','4'].includes(String(t.repeat))||!Array.isArray(t.sub)||!t.sub.every(s=>typeof s==='string')||!t.log||typeof t.log!=='object'||Array.isArray(t.log))throw Error();
+ for(const [d,l] of Object.entries(t.log))if(!validDate(d)||typeof l.done!=='boolean'||!Array.isArray(l.parts)||!l.parts.every(Number.isInteger))throw Error();
+ ids.add(id)
+ }
+ if(owner!==key()||!confirm('Восстановить профиль и настройки из копии? Задачи с совпадающими идентификаторами будут обновлены. Остальные останутся.'))return;
+ const original=rows;rows={...rows};
+ for(const {id,item} of [...data.tasks,{id:profileId,item:{kind:'profile',deleted:true,name:p.name,avatar:p.avatar||''}}])rows[id]={item,revision:rows[id]?.revision||0,dirty:true};
+ if(!persist()){rows=original;return}
+ localStorage.tasksTheme=data.light?'light':'dark';localStorage.tasksHide=data.hide?'1':'0';render();sync();toast('Данные восстановлены')
 }
 function auth(reg){
  sheet(reg?'Регистрация':'Вход в ATLANT Core',field('Почта','email','','email','required autocomplete="email"',true)+field('Пароль','password','','password','required autocomplete="'+(reg?'new-password':'current-password')+'"',true),reg?'Создать аккаунт':'Войти',async v=>{
@@ -163,7 +275,11 @@ document.addEventListener('click',async e=>{
  if(tab===2){let d=date(day);d.setDate(1);d.setMonth(d.getMonth()+n);day=iso(d)}
  else day=shift(day,n*(tab===3?7:1))
  }
- if(a==='theme')localStorage.tasksTheme=localStorage.tasksTheme==='light'?'dark':'light';
+ if(a==='profile')return editProfile();
+ if(a==='photo')return pick('image/*',photo);
+ if(a==='export')return exportTasks();
+ if(a==='restore')return pick('application/json,.json',restore);
+ if(a==='theme')localStorage.tasksTheme=id;
  if(a==='hide')localStorage.tasksHide=localStorage.tasksHide==='1'?'0':'1';
  if(a==='login'||a==='register')return auth(a==='register');
  if(a==='sync')return sync();
@@ -174,14 +290,14 @@ document.addEventListener('click',async e=>{
  if(a==='import'){
  const guest=JSON.parse(localStorage.getItem('atlant.tasks.v1.guest')||'{}');
  let added=0;
- for(const [k,r] of Object.entries(guest))if(!rows[k]&&!r.item.deleted){rows[k]=r;added++}
+ for(const [k,r] of Object.entries(guest))if(!rows[k]&&!r.item.deleted&&!r.item.kind){rows[k]=r;added++}
  if(persist()){toast('Добавлено задач: '+added);sync()}
  }
  render()
 });
 
 let syncing=false,again=false;
-function report(s){status=s;if($('status'))$('status').textContent=s}
+function report(s){status=s;if($('status')){$('status').textContent=s;document.querySelector('.atl-dot').dataset.state=syncState()}}
 async function sync(){
  if(!db||!user)return;
  if(syncing){again=true;return}
@@ -199,6 +315,7 @@ async function sync(){
  for(const [id,r] of Object.entries(remote)){
  const l=local[id];
  if(l?.dirty&&r.revision!==l.revision){
+ if(id===profileId){l.revision=r.revision;continue}
  if(JSON.stringify(r.item)!==JSON.stringify(l.item)&&!l.item.deleted){
  local[crypto.randomUUID()]={item:{...l.item,title:l.item.title+' (копия)'},revision:0,dirty:true};
  toast('Другой сеанс изменил задачу. Сохранена копия.')
@@ -207,7 +324,7 @@ async function sync(){
  local[id]=r
  }
  if(!persist())return;
- if(!modal.open&&tab!==4&&!$('search')?.value)render();
+ if(!modal.open&&!$('search')?.value)render();
  for(const id of Object.keys(local)){
  const l=local[id];if(!l.dirty)continue;
  if(local!==rows)return;

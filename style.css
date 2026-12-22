@@ -312,7 +312,7 @@ body{max-width:570px;margin:auto}
 .sheet{animation:rise .19s ease-out}
 @keyframes rise{from{transform:translateY(25px);opacity:.5}}
 #modal .wide{grid-column:1/-1!important}
-.sheet-fields textarea{width:100%;resize:vertical;font:16px -apple-system,sans-serif;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:4px;min-height:72px!important}
+.sheet-fields textarea{width:100%;resize:none;font:16px -apple-system,sans-serif;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:4px;min-height:var(--control-height)}
 .sheet .pair{padding:10px 14px}
 #toast:not(:empty){position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(84px + var(--home));background:#292929;color:white;padding:11px 16px;border-radius:14px;width:max-content;max-width:90%}
 .metric{font-size:29px;font-weight:750;margin:8px 0}
@@ -323,3 +323,19 @@ h1{font-size:24px}
 #modal input[type=time]{appearance:none;-webkit-appearance:none}
 
 #err:empty{display:none}#err{color:var(--r)}.task button{display:block}.week small{display:block}.empty h2,body section h2{font-size:16px;letter-spacing:0;text-transform:none;color:var(--fg);font-weight:650}#modal .sheet-fields .danger{margin:0}.slot .tick{width:24px}.slot .tick:after{content:"";position:absolute;inset:0 -8px}.task strong{color:var(--fg)}.task{min-width:0}nav{z-index:5}
+
+.identity .metric{font-size:20px;margin:0}
+body .weekend,body .week .weekend,body .week .weekend small,body #view section h2.weekend{color:#ff565e}
+body .week .weekend.on,body .week .weekend.on small,body.light .weekend,body.light .week .weekend,body.light .week .weekend small,body.light #view section h2.weekend{color:#cf2533}
+body.light .week .weekend.on,body.light .week .weekend.on small{color:#ff666d}
+#modal .sheet-fields{align-items:start;gap:10px}
+#modal .sheet-fields>label:not(.remove-photo){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:16px var(--control-height);row-gap:5px;margin:0}
+#modal .sheet-fields>label:not(.remove-photo)>:is(input,textarea,select){
+ margin:0;width:100%;height:var(--control-height);min-height:var(--control-height);max-height:var(--control-height);border:1px solid var(--line);border-radius:var(--control-radius);display:block;text-align:left;background-color:var(--bg);color:var(--fg);font-size:16px;line-height:20px
+}
+#modal .sheet-fields textarea{padding:7px 11px;overflow-y:auto}
+#modal .sheet-fields select{padding-inline:9px 3px}
+#modal .sheet-fields :is(input[type=date],input[type=time])::-webkit-date-and-time-value{line-height:34px;min-height:0;margin:0;text-align:left}
+#modal .sheet-fields .atl-tip{margin:0 0 2px}
+#modal .sheet-fields input:focus,#modal .sheet-fields select:focus,#modal .sheet-fields textarea:focus{border-color:var(--muted);outline:none}
+#modal .sheet-fields .remove-photo{display:flex;align-items:center}
