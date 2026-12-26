@@ -1,0 +1,20 @@
+name: Tasks checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [tasks-1.0, main]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1
+      - run: node tests/check.mjs
+
