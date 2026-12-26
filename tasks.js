@@ -243,7 +243,7 @@ function profile(){
  }
  const metric=(name,value,c)=>'<div><div class="tiny">'+name+'</div><strong style="color:var(--'+c+')">'+value+'</strong></div>';
  const card='<section><div class="row"><div class="profile-avatar">'+(validPhoto(p.avatar)?'<img alt="" src="'+p.avatar+'">':'◉')+'</div><div class="identity"><div class="metric">'+esc(p.name||'Профиль')+'</div><div class="tiny">ATLANT TASKS</div></div>'+btn('photo','Фото','pill')+'</div>'+
- '<div class="profile-grid">'+metric('Серия',streakLabel(done),'z')+metric('Задач выполнено',done.length,'blue')+'</div>'+btn('profile','Редактировать профиль','secondary')+'</section>';
+ '<div class="profile-grid">'+metric('Серия ATLANT','<atlant-streak></atlant-streak>','z')+metric('Задач выполнено',done.length,'blue')+'</div>'+btn('profile','Редактировать профиль','secondary')+'</section>';
  const cloud='<section class="atl-account"><div class="atl-kicker"><span class="atl-dot" data-state="'+syncState()+'"></span>Аккаунт ATLANT</div><div class="atl-email">'+esc(user?.email||'ATLANT Core')+'</div><div id="status" data-status role="status">'+esc(user?status:'Гостевой режим · Данные на устройстве')+'</div><div class="atl-row">'+
  (user?btn('sync','Синхронизировать','primary')+btn('logout','Выйти','secondary'):btn('login','Войти по почте','primary')+btn('register','Создать аккаунт','secondary'))+'</div>'+
  (user&&Object.values(JSON.parse(localStorage.getItem('atlant.tasks.v1.guest')||'{}')).some(r=>!r.item.deleted&&!r.item.kind)?btn('import','Добавить задачи гостя','row'):'')+'</section>';
