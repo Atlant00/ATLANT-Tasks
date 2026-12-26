@@ -10,15 +10,9 @@ export function stepFields(form){
   function group(items){
     for(let i=0;i<items.length;i+=2)pages.push(items.slice(i,i+2))
   }
-  // The conditional payment date stays on the date page, never alone.
-  const paid=body.querySelector('#paid')
-  if(form.querySelector('[name="sub"]')){
-    group(fields)
-  }else if(paid){
-    group(picks.filter(el=>el!==paid&&input(el).name!=='due'))
-    pages.push([picks.find(el=>input(el).name==='due'),paid].filter(Boolean))
-  }else group(picks)
-  group(text)
+  // Pair title/date, duration/time, and repeat/subtasks in that order.
+  if(form.querySelector('[name="sub"]'))group(fields)
+  else{group(picks);group(text)}
   const modal=form.closest('dialog')
   modal.classList.add('editor')
   const stage=document.createElement('div')
