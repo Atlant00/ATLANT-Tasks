@@ -26,7 +26,10 @@ let transition,lastTab=-1,previousAvatar,lastDay
 
 
 function panelKey(){
- return JSON.stringify([day(),u.tab===3?[u.email,u.status,u.number,u.lite,u.hide,u.shared.display_name]:[u.date,u.mode,u.limit,u.query,u.range,u.hide]])
+ const parts=u.tab===3?[u.email,u.status,u.number,u.lite,u.hide,u.shared.display_name]:
+   u.tab===2?[u.date,u.range]:u.tab===1?[u.date,u.limit,u.hide]:
+   u.mode?[u.mode,u.limit,u.query]:[u.mode,u.date,u.limit,u.hide]
+ return JSON.stringify([day(),...parts])
 }
 function index(){
  prepared.clear();d=state.data;l=ledger(d)
@@ -80,9 +83,13 @@ function queueSync(){
  syncTimer=setTimeout(()=>sync(),450)
 }
 const dirty=()=>Object.values(d).some(row=>row.dirty)
-async function write(data,reason=''){
+async function write(data,reason='',mark=null){
  state=await commit(id,state,data,reason)
- index()
+ if(mark){
+   d=state.data
+   l.updateLog(mark.task,mark.s,d[mark.task].item.log)
+   prepared.clear()
+ }else index()
  status(session?'Ожидает отправки':'На устройстве')
  queueSync()
 }
@@ -171,7 +178,7 @@ async function act(a,key){
    return serial(async()=>{
      const t=d[task]?.item
      check(t,'Задача не найдена')
-     await write(put(d,task,toggle(t,s,part===undefined?undefined:+part)))
+     await write(put(d,task,toggle(t,s,part===undefined?undefined:+part)),'',{task,s})
      render()
    })
  }
@@ -226,8 +233,10 @@ document.addEventListener('click',e=>{
 root.oninput=e=>{
  if(e.target.id!=='query')return
  u.query=e.target.value;u.limit=40
- $('#list').innerHTML=listing(l,u)
- prepared.get(0).key=panelKey()
+ const entry=prepared.get(0),html=listing(l,u)
+ if(entry.lastHTML!==html)$('#list').innerHTML=html
+ entry.lastHTML=html
+ entry.key=panelKey()
 }
 $('#upload').onchange=async e=>{
  const file=e.target.files[0],base=d;e.target.value=''

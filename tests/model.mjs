@@ -18,6 +18,22 @@ const l=ledger(d)
 assert.equal(l.at(task.date).done,1)
 assert.equal(l.at('2027-03-31').done,0)
 assert.equal(l.total,1)
+const copy=ledger(d)
+const march='2027-03-31'
+assert.equal(copy.totals(march).done,0)
+copy.updateLog(id,march,toggle(moved,march).log)
+assert.equal(copy.totals(march).done,1)
+assert.equal(copy.at(march).done,1)
+assert.equal(copy.total,2)
+assert.equal(l.at(march).done,0)
+for(const repeat of [0,1,2,3,4]){
+ const item={...task,repeat}
+ const plan=ledger(put({},id,item))
+ for(const s of ['2027-01-30','2027-01-31','2027-02-01','2027-02-07','2027-02-28','2027-03-31']){
+   assert.equal(plan.totals(s).count,+occurs(item,s))
+   assert.equal(plan.at(s).tasks.length,plan.totals(s).count)
+ }
+}
 assert.deepEqual(imported({},exported(d,true))[id].item,moved)
 assert.equal(revert(d,original)[id].item.title,task.title)
 assert.throws(()=>validate({[id]:{item:{...task,date:'2027-02-30'},revision:0}}))

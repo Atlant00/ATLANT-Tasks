@@ -87,36 +87,63 @@ export function revise(t,v){
  }
  return {title,minutes,sub,time:v.time,date:v.date,repeat:+v.repeat,log}
 }
-const order=(a,b)=>(a.time||'99').localeCompare(b.time||'99')
+const order=(a,b)=>{
+ const x=a.time||'99',y=b.time||'99'
+ return x===y?0:x<y?-1:1
+}
 export function ledger(rows){
  const all=[],once=new Map(),series=[],cache=new Map()
+ const counts=new Map(),byId=new Map()
  let total=0
  for(const [id,{item:t}] of Object.entries(rows)){
    if(t.kind||t.deleted)continue
    const x={...t,id}
-   all.push(x)
+   all.push(x);byId.set(id,x)
    for(const s in x.log)if(x.log[s].done&&occurs(x,s))total++
-   if(+x.repeat)series.push(x)
+   if(+x.repeat)series.push({task:x,repeat:+x.repeat,dow:+x.repeat===3?weekday(x.date):-1})
    else{
      if(!once.has(x.date))once.set(x.date,[])
      once.get(x.date).push(x)
    }
  }
  all.sort((a,b)=>a.date.localeCompare(b.date)||order(a,b))
- function at(s){
-   if(cache.has(s))return cache.get(s)
-   const tasks=[...(once.get(s)||[]),...series.filter(t=>occurs(t,s))].sort(order)
-   let done=0,minutes=0,spent=0
-   for(const t of tasks){
-     minutes+=t.minutes
+ // Calendar dots and charts need only totals. Build and order rows on demand.
+ function collect(s,withTasks){
+   const tasks=withTasks?[]:null
+   let count=0,done=0,minutes=0,spent=0
+   function add(t){
+     if(tasks)tasks.push(t)
+     count++;minutes+=t.minutes
      if(t.log[s]?.done){done++;spent+=t.minutes}
    }
-   const v={s,tasks,done,minutes,spent,count:tasks.length}
-   if(cache.size>=100)cache.clear()
+   for(const t of once.get(s)||[])add(t)
+   const dow=weekday(s),monthDay=s.slice(-2)
+   for(const {task:t,repeat,dow:start} of series){
+     if(t.date>s||repeat===2&&dow>=5||repeat===3&&dow!==start||repeat===4&&monthDay!==t.date.slice(-2))continue
+     add(t)
+   }
+   if(tasks)tasks.sort(order)
+   const v={s,done,minutes,spent,count}
+   if(counts.size>=100)counts.clear()
+   counts.set(s,v)
+   return tasks?{...v,tasks}:v
+ }
+ function at(s){
+   if(cache.has(s))return cache.get(s)
+   const v=collect(s,true)
+   if(cache.size>=8)cache.delete(cache.keys().next().value)
    cache.set(s,v)
    return v
  }
- return {all,at,total}
+ const totals=s=>counts.get(s)||cache.get(s)||collect(s,false)
+ // A checkbox changes only the log, never the task order or recurrence.
+ function updateLog(id,s,log){
+   const t=byId.get(id)
+   total+=Number(!!log[s]?.done)-Number(!!t.log[s]?.done)
+   t.log=log
+   counts.delete(s);cache.delete(s)
+ }
+ return {all,at,totals,updateLog,get total(){return total}}
 }
 export const duration=n=>n>=60?Math.floor(n/60)+' ч'+(n%60?' '+n%60+' мин':''):n+' мин'
 export function end(t){

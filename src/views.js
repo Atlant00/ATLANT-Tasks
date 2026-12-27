@@ -37,7 +37,7 @@ function weekStrip(l,date){
  const mon=week(date)
  return '<div class="glass strip" id="dayWeek">'+weekdays.map((t,i)=>{
    const s=shift(mon,i)
-   return btn('pick','<small>'+t+'</small><b>'+Number(s.slice(-2))+'</b><i></i>',s,(date===s?'picked ':'')+(day()===s?'current ':'')+dot(l.at(s)))
+   return btn('pick','<small>'+t+'</small><b>'+Number(s.slice(-2))+'</b><i></i>',s,(date===s?'picked ':'')+(day()===s?'current ':'')+dot(l.totals(s)))
  }).join('')+'</div>'
 }
 function hero(x,label,act,id=''){
@@ -59,11 +59,19 @@ function task(t,s,all){
  }).join('')
  return '<article class="slot">'+time+check+'<div>'+btn('edit','<strong>'+esc(t.title)+'</strong><small>'+meta+'</small>',t.id,'task-name'+(done?' complete':''))+parts+'</div></article>'
 }
+const searchText=new WeakMap()
 export function listing(l,u){
  const all=u.tab===0&&u.mode===1,q=all?u.query.trim().toLowerCase():''
- const x=l.at(u.date)
- const tasks=all?l.all.filter(t=>!q||[t.title,...t.sub].join(' ').toLowerCase().includes(q)):
-   x.tasks.filter(t=>!u.hide||!t.log[u.date]?.done)
+ const x=all?null:l.at(u.date),tasks=[]
+ for(const t of all?l.all:x.tasks){
+   if(!all&&u.hide&&t.log[u.date]?.done)continue
+   if(q){
+     if(!searchText.has(t))searchText.set(t,[t.title,...t.sub].join(' ').toLowerCase())
+     if(!searchText.get(t).includes(q))continue
+   }
+   tasks.push(t)
+   if(tasks.length>u.limit)break
+ }
  if(!tasks.length)return empty(q?'Ничего не найдено':!all&&x.count?'Все задачи выполнены':all?'Добавьте первую задачу':'День свободен')
  return tasks.slice(0,u.limit).map(t=>task(t,all?t.date:u.date,all)).join('')+(tasks.length>u.limit?btn('more','Показать ещё','','soft wide'):'')
 }
@@ -77,10 +85,11 @@ function dailyPlan(l,u){
 }
 function calendar(l,u){
  const m=u.date.slice(0,7),first=m+'-01',offset=weekday(first),len=new Date(+m.slice(0,4),+m.slice(5),0).getDate()
+ const today=day()
  let grid=weekdays.map(t=>'<small>'+t+'</small>').join('')+'<i></i>'.repeat(offset)
  for(let i=1;i<=len;i++){
    const s=m+'-'+String(i).padStart(2,'0')
-   grid+=btn('pick',i+'<i></i>',s,[s===u.date?'picked':'',s===day()?'current':'',dot(l.at(s))].join(' '))
+   grid+=btn('pick',i+'<i></i>',s,[s===u.date?'picked':'',s===today?'current':'',dot(l.totals(s))].join(' '))
  }
  return pane(arrows(label(m))+'<div class="cal">'+grid+'</div><small class="legend">● Всё выполнено　○ Есть задачи</small>')+
  title(stamp(u.date),btn('date','Открыть день',u.date,'link'))+list(l,u)+btn('now','Сегодня','','soft wide')
@@ -88,7 +97,7 @@ function calendar(l,u){
 function analytics(l,u){
  const month=u.range===1,start=month?u.date.slice(0,7)+'-01':week(u.date)
  const n=month?new Date(+start.slice(0,4),+start.slice(5,7),0).getDate():7
- const xs=Array.from({length:n},(_,i)=>l.at(shift(start,i)))
+ const xs=Array.from({length:n},(_,i)=>l.totals(shift(start,i)))
  const total={minutes:0,count:0,done:0,spent:0}
  for(const x of xs)for(const k of Object.keys(total))total[k]+=x[k]
  const max=Math.max(1,...xs.map(x=>x.count))
