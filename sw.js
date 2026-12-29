@@ -1,4 +1,4 @@
-const prefix='tasks-2:'+self.registration.scope+':',version=prefix+'1.0.0-2'
+const prefix='tasks-2:'+self.registration.scope+':',version=prefix+'1.0.0-3'
 const paths=['./','index.html','icon.png','manifest.webmanifest','atlant-streak.js','assets/veil.svg',
  ...['tokens','app','glass','tasks','editor'].map(x=>'styles/'+x+'.css'),
  ...['app','cloud','forms','glass','model','store','views'].map(x=>'src/'+x+'.js')]

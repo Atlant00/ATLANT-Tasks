@@ -124,6 +124,13 @@ async function sync(manual=false){
  try{
    status('Синхронизация…')
    const token=await cloud.tokenFor(id)
+   // Include older local rows without an upload flag. Merge with the server first.
+   if(Object.values(d).some(r=>r.revision===0&&!r.dirty))await serial(async()=>{
+     const data={...d}
+     for(const [k,r] of Object.entries(data))if(r.revision===0&&!r.dirty)data[k]={...r,dirty:true}
+     state=await commit(id,state,data,'До синхронизации')
+     index()
+   })
    const remote=await cloud.updates(d,id,token)
    if(dialog.open){again=true;return}
    if(remote.length)await serial(async()=>{
@@ -266,6 +273,9 @@ root.addEventListener('touchend',e=>{
  act('pick',shift(u.date,dx<0?7:-7))
 },{passive:false})
 window.addEventListener('storage',e=>{if(e.key==='atlant-tasks-auth-v1'&&(cloud.current()?.user.id||'guest')!==id)location.reload()})
+window.addEventListener('storage',e=>{
+ if(session?.linked&&(e.key===null||e.key==='atlant-id-auth-v2')&&cloud.current()?.user.id!==id)location.reload()
+})
 window.addEventListener('online',()=>sync())
 async function boot(){
  try{if(await cloud.receive())return}catch(e){toast(e.message)}

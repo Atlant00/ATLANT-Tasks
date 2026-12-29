@@ -18,6 +18,7 @@ async function request(path,token,method='GET',data){
 }
 export function current(){
   let v;try{v=JSON.parse(localStorage.getItem(storage)||'null')}catch{return null}
+  if(v?.linked&&sharedSession()?.user?.id!==v.user?.id)return null;
   return v?.user?.id&&v?.access_token?v:null;
 }
 const numberKey=id=>'atlant:registration:'+id;
@@ -38,10 +39,28 @@ export async function login(email,password,signup){
   if(!s?.access_token)return false;
   localStorage.setItem(storage,JSON.stringify(s));return true;
 }
+const sharedKey='atlant-id-auth-v2';
+const sharedSession=()=>JSON.parse(localStorage.getItem(sharedKey)||'null');
+async function ensureShared(id){
+  // Serialize rotation across apps and re-read after acquiring the auth lock.
+  const run=async()=>{
+    const s=sharedSession();
+    if(!id||s?.user?.id!==id||!s.access_token)throw Error('Войдите в ATLANT ID');
+    if(s.expires_at>Date.now()/1000+60)return s;
+    if(!s.refresh_token)throw Error('Войдите повторно в ATLANT ID');
+    const fresh=await request('/auth/v1/token?grant_type=refresh_token',null,'POST',{refresh_token:s.refresh_token});
+    const live=sharedSession();
+    if(live?.user?.id!==id||live.refresh_token!==s.refresh_token||fresh?.user?.id!==id||!fresh.access_token||!fresh.refresh_token)
+      throw Error('Сессия изменилась. Войдите повторно');
+    localStorage.setItem(sharedKey,JSON.stringify(fresh));
+    return fresh;
+  };
+  return navigator.locks?navigator.locks.request('lock:'+sharedKey,run):run();
+}
 export async function connectId(){
-  const s=JSON.parse(localStorage.getItem('atlant-id-auth-v2')||'null');
-  if(!s?.access_token)throw Error('На устройстве нет активной сессии ATLANT ID. Войдите по почте.');
+  const s=await ensureShared(sharedSession()?.user?.id);
   const user=await request('/auth/v1/user',s.access_token);
+  if(user?.id!==s.user.id||sharedSession()?.user?.id!==user.id)throw Error('Аккаунт изменился');
   localStorage.setItem(storage,JSON.stringify({user,access_token:s.access_token,expires_at:s.expires_at,linked:true}));
 }
 export async function tokenFor(id){
@@ -49,8 +68,8 @@ export async function tokenFor(id){
     const s=current();
     if(s?.user.id!==id)throw Error('Аккаунт изменился. Обновите страницу');
     if(s.linked){
-      const shared=JSON.parse(localStorage.getItem('atlant-id-auth-v2')||'null');
-      if(shared?.user?.id!==id||!shared.access_token)throw Error('Войдите в ATLANT ID');
+      const shared=await ensureShared(id);
+      if(current()?.user.id!==id)throw Error('Аккаунт изменился');
       return shared.access_token;
     }
     if(s.expires_at>Date.now()/1000+60)return s.access_token;
